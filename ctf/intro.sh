@@ -29,16 +29,28 @@ fi
 tput civis; clear
 tick() { sleep "$1"; }
 
-# --- 1. rain: 80 frames x 0.05s ---
+# --- 1. rain: 80 frames x 0.05s, every column ---
 chars='01abcdef#$%&*+<>/\|ﾊﾐﾋｰｳｼﾅﾓﾆｻ'
+nch=${#chars}
 declare -a y; for ((c=0;c<cols;c++)); do y[c]=$((RANDOM%rows)); done
+# seed whole screen with trail-color chars so frame 0 is already full-screen
+seed=''
+for ((r=0;r<rows;r++)); do
+  line=''
+  for ((c=0;c<cols;c++)); do line+=${chars:RANDOM%nch:1}; done
+  seed+=$'\e'"[$((r+1));1H\e[${TRAIL}m${line}"
+done
+printf '%s' "$seed"
 for ((f=0; f<80; f++)); do
-  for ((c=0;c<cols;c+=2)); do
-    ch=${chars:RANDOM%${#chars}:1}
-    printf "\e[%d;%dH\e[${HEAD}m%s" $((y[c]+1)) $((c+1)) "$ch"
-    p=$(( (y[c]+rows-1)%rows )); printf "\e[%d;%dH\e[${TRAIL}m%s" $((p+1)) $((c+1)) "$ch"
+  frame=''
+  for ((c=0;c<cols;c++)); do
+    ch=${chars:RANDOM%nch:1}
+    frame+=$'\e'"[$((y[c]+1));$((c+1))H\e[${HEAD}m${ch}"
+    p=$(( (y[c]+rows-1)%rows ))
+    frame+=$'\e'"[$((p+1));$((c+1))H\e[${TRAIL}m${ch}"
     y[c]=$(( (y[c]+1)%rows ))
   done
+  printf '%s' "$frame"
   tick 0.05
 done
 tput sgr0; clear
@@ -134,7 +146,11 @@ say() {
 COW
   printf '\e[0m'
   # stdin is the page text here, so keys must be read from the terminal
-  while read -rsn1 -t 0.01; do :; done < /dev/tty   # drop buffered keys
+  # drop buffered / auto-repeating keys: wait for 0.3s of silence, max 3s
+  local t0=$SECONDS
+  while read -rsn1 -t 0.3 < /dev/tty 2>/dev/null; do
+    (( SECONDS - t0 > 3 )) && break
+  done
   read -rsn1 < /dev/tty
 }
 
