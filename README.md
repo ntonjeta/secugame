@@ -9,7 +9,8 @@ desk with a fake "guest" login. Whoever types it in starts the game.
 2. They log in. A fullscreen terminal opens and plays a ~7s ASCII intro:
    matrix rain, then the banner, then a short game summary.
 3. Any key skips the animation; the summary waits for a key press.
-4. They land in a normal shell as `guest` and hunt for 3 flags.
+4. They land in a shell as `guest`, with no panel or menu, and hunt for 3 flags.
+5. Submitting the last flag as `guest` unlocks the prize: the real desktop starts.
 
 ## Files
 
@@ -22,16 +23,17 @@ desk with a fake "guest" login. Whoever types it in starts the game.
 `setup.sh` installs to the machine:
 
 - users `guest` (post-it login) and `warden` (fake boss, password locked)
-- `/opt/ctf/` with `intro.sh`, `banner.txt`, `README` (hints), `launch.sh`, `.hashes`
+- `/opt/ctf/` with `intro.sh`, `banner.txt`, `README` (hints), `session.sh`, `rc`, `.hashes`
 - `/usr/local/bin/flag` (flag checker)
 - `/etc/sudoers.d/ctf` (the deliberate misconfig)
-- `~guest/.config/autostart/ctf.desktop` (starts the intro on desktop login)
+- `/usr/share/xsessions/ctf.desktop` (locked session: terminal only, then desktop)
+- `/var/lib/AccountsService/users/guest` (makes that session guest's default)
 - `~guest/.bash_profile` (starts the intro on tty / ssh login)
 
 ## Install / remove
 
 ```bash
-sudo ./setup.sh            # install (safe to re-run)
+sudo ./setup.sh            # install (re-run to lock the desktop again)
 sudo ./setup.sh --remove   # delete users, files, sudoers rule
 ```
 
@@ -44,6 +46,8 @@ To change the post-it password, edit `PASS` at the top of `setup.sh` and re-run.
 - The only sudo rule lets `guest` run `/usr/bin/find` **as `warden`**, never as
   root. `setup.sh` validates it with `visudo -cf` and aborts if invalid.
 - `guest` is not in the `sudo` group.
+- The desktop lock is only part of the game, not a security control: picking
+  another session at the login screen skips it.
 - `guest` is still a normal login, so anyone with the post-it can use the PC.
   Remove the user when the game is over.
 
@@ -68,13 +72,13 @@ Submit with `flag FLAG{...}`. Flags are stored only as SHA-256 hashes in
 - A writable script run by a cron job (as `warden`).
 - A SUID helper binary owned by `warden`.
 - A fourth flag hidden in a stripped binary (`strings`).
-- Block closing the terminal (kiosk session) if you want a stricter feel.
 
 ## Troubleshooting
 
-- **No fullscreen terminal on login:** check that `gnome-terminal`, `xfce4-terminal`
-  or `mate-terminal` exists. Otherwise `launch.sh` falls back to
-  `x-terminal-emulator`.
+- **Normal desktop appears right after login:** check that "TechLab CTF" is the
+  selected session at the login screen (reboot once after install). The session
+  also falls back to the desktop if the terminal exits immediately; it needs
+  `gnome-terminal`, `xfce4-terminal`, `mate-terminal` or `xterm`.
 - **Boxes instead of characters in the rain:** the font lacks katakana. Edit the
   `chars=` line in `intro.sh`.
 - **Test the intro without installing:** `./intro.sh banner.txt`

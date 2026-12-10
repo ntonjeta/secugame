@@ -14,6 +14,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "${1:-}" = "--remove" ]; then
   rm -f /etc/sudoers.d/ctf /usr/local/bin/flag
+  rm -f /usr/share/xsessions/ctf.desktop "/var/lib/AccountsService/users/$GUEST"
   userdel -r "$GUEST" 2>/dev/null || true
   userdel -r "$WARDEN" 2>/dev/null || true
   rm -rf /opt/ctf
@@ -71,7 +72,15 @@ h=$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)
 n=$(grep -nx "$h" /opt/ctf/.hashes | cut -d: -f1)
 [ -n "$n" ] || { echo "[-] nope"; exit 1; }
 echo "[+] flag $n/3 correct!"
-[ "$n" = 3 ] && echo "ALL DONE. tell the lab you won."
+if [ "$n" = 3 ]; then
+  if [ "$(id -un)" = guest ]; then
+    touch "$HOME/.ctf_unlocked"
+    echo "ALL DONE. tell the lab you won."
+    echo "Your prize: the desktop. It unlocks when you are back at your first prompt."
+  else
+    echo "Almost there: 'exit' back to guest and submit this flag again."
+  fi
+fi
 exit 0
 CHK
 chmod 755 /usr/local/bin/flag
@@ -82,23 +91,67 @@ cat > "/home/$GUEST/.bash_profile" <<'P'
 [ -t 1 ] && /opt/ctf/intro.sh
 [ -f ~/.bashrc ] && . ~/.bashrc
 P
-# desktop login: autostart a fullscreen terminal that plays intro, then stays as shell
-mkdir -p "/home/$GUEST/.config/autostart"
-cat > /opt/ctf/launch.sh <<'L'
+# desktop login: guest gets a locked session (terminal only) until the last flag
+cat > /opt/ctf/rc <<'RC'
+[ -f ~/.bashrc ] && . ~/.bashrc
+/opt/ctf/intro.sh
+# once unlocked, close this shell so session.sh can start the desktop
+PROMPT_COMMAND='[ -e ~/.ctf_unlocked ] && { echo "unlocking desktop..."; sleep 5; exit; }'
+RC
+chmod 644 /opt/ctf/rc
+
+cat > /opt/ctf/session.sh <<'S'
 #!/usr/bin/env bash
-run='/opt/ctf/intro.sh; exec bash'
-if   command -v gnome-terminal >/dev/null; then exec gnome-terminal --full-screen -- bash -c "$run"
-elif command -v xfce4-terminal >/dev/null; then exec xfce4-terminal --fullscreen -x bash -c "$run"
-elif command -v mate-terminal  >/dev/null; then exec mate-terminal --full-screen -x bash -c "$run"
-else exec x-terminal-emulator -e bash -c "$run"; fi
-L
-chmod 755 /opt/ctf/launch.sh
-cat > "/home/$GUEST/.config/autostart/ctf.desktop" <<'D'
+# X session: fullscreen terminal until ~/.ctf_unlocked exists, then the real desktop.
+term() {   # must block until the terminal window is closed
+  local sh=(bash --rcfile /opt/ctf/rc -i)
+  if   command -v gnome-terminal >/dev/null; then gnome-terminal --wait --full-screen -- "${sh[@]}"
+  elif command -v xfce4-terminal >/dev/null; then xfce4-terminal --disable-server --fullscreen -x "${sh[@]}"
+  elif command -v mate-terminal  >/dev/null; then mate-terminal --disable-factory --full-screen -x "${sh[@]}"
+  else xterm -fullscreen -e "${sh[@]}"; fi
+}
+
+if [ "$(id -un)" = guest ] && [ ! -e ~/.ctf_unlocked ]; then
+  # bare window manager: fullscreen and keyboard focus, no panel or menu
+  wm_pid=
+  for wm in muffin marco xfwm4 metacity openbox; do
+    command -v "$wm" >/dev/null && { "$wm" & wm_pid=$!; break; }
+  done
+  while [ ! -e ~/.ctf_unlocked ]; do
+    start=$SECONDS
+    term
+    # terminal died at once: it is broken, so do not trap the user on a black screen
+    (( SECONDS - start < 3 )) && break
+  done
+  [ -n "$wm_pid" ] && kill "$wm_pid" 2>/dev/null && wait "$wm_pid" 2>/dev/null
+fi
+
+if command -v cinnamon-session >/dev/null; then
+  export XDG_CURRENT_DESKTOP=X-Cinnamon DESKTOP_SESSION=cinnamon
+  exec cinnamon-session --session cinnamon
+elif command -v mate-session >/dev/null; then
+  export XDG_CURRENT_DESKTOP=MATE DESKTOP_SESSION=mate
+  exec mate-session
+else
+  export XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce
+  exec startxfce4
+fi
+S
+chmod 755 /opt/ctf/session.sh
+
+mkdir -p /usr/share/xsessions /var/lib/AccountsService/users
+cat > /usr/share/xsessions/ctf.desktop <<'D'
 [Desktop Entry]
 Type=Application
-Name=TechLab
-Exec=/opt/ctf/launch.sh
-X-GNOME-Autostart-enabled=true
+Name=TechLab CTF
+Exec=/opt/ctf/session.sh
 D
-chown -R "$GUEST:$GUEST" "/home/$GUEST/.bash_profile" "/home/$GUEST/.config"
+chmod 644 /usr/share/xsessions/ctf.desktop
+# make it guest's default session at the login screen
+printf '[User]\nXSession=ctf\nSystemAccount=false\n' > "/var/lib/AccountsService/users/$GUEST"
+systemctl try-restart accounts-daemon 2>/dev/null || true
+
+# re-running resets the game; also drop the autostart files of older installs
+rm -f "/home/$GUEST/.ctf_unlocked" "/home/$GUEST/.config/autostart/ctf.desktop" /opt/ctf/launch.sh
+chown "$GUEST:$GUEST" "/home/$GUEST/.bash_profile"
 echo "installed. post-it: $GUEST / $PASS"

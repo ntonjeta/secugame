@@ -21,9 +21,11 @@ sudo ./setup.sh --remove     # delete users, files, sudoers rule
 
 ## Architecture
 
-`setup.sh` is the only entry point. It copies `intro.sh` and `banner.txt` to `/opt/ctf/`, and generates everything else from inline heredocs and `echo`/`printf`: the in-game hints (`/opt/ctf/README`, not the repo `README.md`), the `flag` checker, `launch.sh`, guest's `.bash_profile` and autostart entry, the sudoers rule, and the flag files. To change any of those, edit `setup.sh`.
+`setup.sh` is the only entry point. It copies `intro.sh` and `banner.txt` to `/opt/ctf/`, and generates everything else from inline heredocs and `echo`/`printf`: the in-game hints (`/opt/ctf/README`, not the repo `README.md`), the `flag` checker, `session.sh` and `rc`, the X session entry, guest's `.bash_profile`, the sudoers rule, and the flag files. To change any of those, edit `setup.sh`.
 
-The intro has two triggers: the XDG autostart entry runs `launch.sh` (fullscreen terminal) on desktop login, and `.bash_profile` runs `intro.sh` on tty/ssh login.
+The intro has two triggers: on desktop login, guest's default X session runs `session.sh`, whose fullscreen terminal sources `rc`; on tty/ssh login, `.bash_profile` runs `intro.sh`.
+
+Desktop unlock: `flag` creates `~guest/.ctf_unlocked` on the last flag, the `PROMPT_COMMAND` in `rc` closes the shell, and `session.sh` starts the real desktop. Re-running `setup.sh` deletes the marker.
 
 Game chain: flag 1 is a dotfile in guest's home; flag 2 needs `sudo -u warden find ... -exec`; flag 3 is found as `warden` via its `.bash_history`.
 
