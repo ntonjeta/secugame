@@ -25,6 +25,7 @@ id "$GUEST"  &>/dev/null || useradd -m -s /bin/bash "$GUEST"
 id "$WARDEN" &>/dev/null || useradd -m -s /bin/bash "$WARDEN"
 echo "$GUEST:$PASS" | chpasswd
 passwd -l "$WARDEN" >/dev/null          # warden: no direct login
+chmod 755 "/home/$GUEST"                # useradd gives 700; warden must traverse it for `sudo -u warden find .`
 
 mkdir -p /opt/ctf
 install -m 644 "$DIR/banner.txt" /opt/ctf/banner.txt
