@@ -154,27 +154,47 @@ term() {
 
 if [ "$(id -un)" = guest ] && [ ! -e ~/.ctf_unlocked ]; then
   # bare window manager: fullscreen and keyboard focus, no panel or menu
-  wm_pid=
+  wm_pid= wm_cmd=
   for wm in muffin marco xfwm4 metacity openbox; do
-    command -v "$wm" >/dev/null && { "$wm" & wm_pid=$!; break; }
+    command -v "$wm" >/dev/null && { "$wm" & wm_pid=$!; wm_cmd=$wm; break; }
   done
+  log "window manager: ${wm_cmd:-none}"
   while [ ! -e ~/.ctf_unlocked ]; do
     # do not trap the user on a black screen if no terminal works
     term || { log "no usable terminal, falling through to desktop"; break; }
   done
-  [ -n "$wm_pid" ] && kill "$wm_pid" 2>/dev/null && wait "$wm_pid" 2>/dev/null
+  if [ -n "$wm_cmd" ]; then
+    # $! may be a wrapper pid; the real wm must die too, or it eats the black screen
+    kill "$wm_pid" 2>/dev/null
+    pkill -TERM -x "$wm_cmd" 2>/dev/null
+    for i in 1 2 3 4 5; do pgrep -x "$wm_cmd" >/dev/null || break; sleep 1; done
+    pkill -KILL -x "$wm_cmd" 2>/dev/null
+    log "killed window manager $wm_cmd"
+  fi
 fi
 
-if command -v cinnamon-session >/dev/null; then
-  export XDG_CURRENT_DESKTOP=X-Cinnamon DESKTOP_SESSION=cinnamon
-  exec cinnamon-session --session cinnamon
-elif command -v mate-session >/dev/null; then
-  export XDG_CURRENT_DESKTOP=MATE DESKTOP_SESSION=mate
-  exec mate-session
-else
-  export XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce
-  exec startxfce4
-fi
+log "starting desktop"
+run_desktop() {  # returns 1 only if the command died at once (broken here)
+  local start=$SECONDS code
+  "$@" 2>> /tmp/ctf-session.log
+  code=$?
+  log "$* exited code=$code after $(( SECONDS - start ))s"
+  (( SECONDS - start >= 5 ))
+}
+try_desktop() {
+  command -v "$1" >/dev/null || { log "no $1, trying next"; return 1; }
+  case "$1" in
+    cinnamon-session) export XDG_CURRENT_DESKTOP=X-Cinnamon DESKTOP_SESSION=cinnamon ;;
+    mate-session)     export XDG_CURRENT_DESKTOP=MATE DESKTOP_SESSION=mate ;;
+    startxfce4)       export XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce ;;
+  esac
+  run_desktop "$@"
+}
+try_desktop cinnamon-session --session cinnamon ||
+try_desktop mate-session ||
+try_desktop startxfce4 ||
+log "no desktop could start"
+log "ctf session ending"
 S
 chmod 755 /opt/ctf/session.sh
 
