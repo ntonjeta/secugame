@@ -4,9 +4,28 @@
 BANNER="${1:-/opt/ctf/banner.txt}"
 cols=$(tput cols 2>/dev/null || echo 80); rows=$(tput lines 2>/dev/null || echo 24)
 [ "$cols" -gt 200 ] && cols=200
-trap 'stty echo 2>/dev/null; tput cnorm; tput sgr0; clear' EXIT
+trap 'stty echo 2>/dev/null; tput cnorm; tput sgr0; clear; restore_colors' EXIT
 trap '' INT QUIT TSTP                    # no Ctrl-C / Ctrl-\ / Ctrl-Z
 stty -echo 2>/dev/null                   # keypresses don't mess up the screen
+
+# --- theme: force dark canvas via OSC 10/11, then ask what the background
+# actually is. Terminals that honor it report our dark color -> bright palette.
+# Terminals that refuse (light theme) report their light bg -> dark palette.
+# No answer (e.g. alacritty) -> assume dark.
+restore_colors() { printf '\e]110\e\\\e]111\e\\'; }   # reset fg/bg to user theme
+printf '\e]11;rgb:1c1c/1c1c/1c1c\e\\\e]10;rgb:d4d4/d4d4/d4d4\e\\\e]11;?\e\\'
+raw='' ch
+while IFS= read -rsn1 -t 0.4 ch < /dev/tty 2>/dev/null; do raw+=$ch; done
+LIGHT=0
+if [[ $raw =~ rgb:([0-9a-fA-F]{1,2})[0-9a-fA-F]*/([0-9a-fA-F]{1,2})[0-9a-fA-F]*/([0-9a-fA-F]{1,2}) ]]; then
+  lum=$(( 16#${BASH_REMATCH[1]} + 16#${BASH_REMATCH[2]} + 16#${BASH_REMATCH[3]} ))
+  (( lum > 384 )) && LIGHT=1             # avg channel > 128/255 = light background
+fi
+if (( LIGHT )); then                      # readable-on-white set
+  HEAD='0;36' TRAIL='0;32' S1='0;32' S2='0;36' S3='0;31' BAR='0;33' BUB='0;34'
+else                                      # readable-on-dark set
+  HEAD='1;36' TRAIL='0;32' S1='1;32' S2='1;36' S3='1;31' BAR='1;33' BUB='0;36'
+fi
 tput civis; clear
 tick() { sleep "$1"; }
 
@@ -16,8 +35,8 @@ declare -a y; for ((c=0;c<cols;c++)); do y[c]=$((RANDOM%rows)); done
 for ((f=0; f<80; f++)); do
   for ((c=0;c<cols;c+=2)); do
     ch=${chars:RANDOM%${#chars}:1}
-    printf '\e[%d;%dH\e[1;37m%s' $((y[c]+1)) $((c+1)) "$ch"
-    p=$(( (y[c]+rows-1)%rows )); printf '\e[%d;%dH\e[0;32m%s' $((p+1)) $((c+1)) "$ch"
+    printf "\e[%d;%dH\e[${HEAD}m%s" $((y[c]+1)) $((c+1)) "$ch"
+    p=$(( (y[c]+rows-1)%rows )); printf "\e[%d;%dH\e[${TRAIL}m%s" $((p+1)) $((c+1)) "$ch"
     y[c]=$(( (y[c]+1)%rows ))
   done
   tick 0.05
@@ -80,9 +99,9 @@ slide() {
   fi
   tick 1.5
 }
-slide '1;32' "HACKANGELO" "SECURITY" "ADVICE"
-slide '1;37' "YOU'RE IN" "OUR DOMAIN" "NOW."
-slide '1;31' "DON'T USE" "MANUAL"
+slide "$S1" "HACKANGELO" "SECURITY" "ADVICE"
+slide "$S2" "YOU'RE IN" "OUR DOMAIN" "NOW."
+slide "$S3" "DON'T USE" "MANUAL"
 tput sgr0; clear
 
 # --- 3. banner reveal: line by line, ~1.5s ---
@@ -90,7 +109,7 @@ mapfile -t L < "$BANNER"
 top=$(( (rows-${#L[@]})/2 )); [ $top -lt 0 ] && top=0
 step=$(awk "BEGIN{printf \"%.3f\", 1.5/(${#L[@]}+1)}")
 for i in "${!L[@]}"; do
-  printf '\e[%d;3H\e[1;32m%s' $((top+i+1)) "${L[i]}"
+  printf "\e[${S1}m\e[%d;3H%s" $((top+i+1)) "${L[i]}"
   tick "$step"
 done
 
@@ -102,7 +121,8 @@ say() {
   for l in "${L[@]}"; do (( ${#l} > w )) && w=${#l}; done
   printf -v bar '%*s' $((w+2)) ''
   clear
-  printf '\e[1;33m %s\n' "${bar// /_}"
+  printf "\e[${BAR}m %s\n" "${bar// /_}"
+  printf "\e[${BUB}m"
   for l in "${L[@]}"; do printf '| %-*s |\n' "$w" "$l"; done
   printf ' %s\n' "${bar// /-}"
   cat <<'COW'
