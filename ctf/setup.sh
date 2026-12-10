@@ -114,12 +114,42 @@ chmod 644 /opt/ctf/rc
 cat > /opt/ctf/session.sh <<'S'
 #!/usr/bin/env bash
 # X session: fullscreen terminal until ~/.ctf_unlocked exists, then the real desktop.
-term() {   # must block until the terminal window is closed
-  local sh=(bash --rcfile /opt/ctf/rc -i)
-  if   command -v gnome-terminal >/dev/null; then gnome-terminal --wait --full-screen -- "${sh[@]}"
-  elif command -v xfce4-terminal >/dev/null; then xfce4-terminal --disable-server --fullscreen -x "${sh[@]}"
-  elif command -v mate-terminal  >/dev/null; then mate-terminal --disable-factory --full-screen -x "${sh[@]}"
-  else xterm -fullscreen -e "${sh[@]}"; fi
+log() { echo "$(date '+%F %T') $*" >> /tmp/ctf-session.log; }
+log "start user=$(id -un) dbus=${DBUS_SESSION_BUS_ADDRESS:-none} marker=$([ -e ~/.ctf_unlocked ] && echo yes || echo no)"
+
+# terminal emulators need a session bus; lightdm does not always give one to a
+# bare xsessions entry, so start our own or the terminal dies instantly
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null; then
+  eval "$(dbus-launch --sh-syntax)"
+  log "started own dbus bus"
+fi
+
+# each candidate must block until its window is closed
+terms=(
+  "gnome-terminal --wait --full-screen --"
+  "xfce4-terminal --disable-server --fullscreen -x"
+  "mate-terminal --disable-factory --full-screen -x"
+  "xterm -fullscreen -e"
+)
+pick=0
+term() {
+  local i start code
+  for (( i = pick; i < ${#terms[@]}; i++ )); do
+    read -ra parts <<< "${terms[i]}"
+    command -v "${parts[0]}" >/dev/null || { log "skip ${parts[0]} (not installed)"; continue; }
+    log "launch ${parts[0]}"
+    start=$SECONDS
+    "${parts[@]}" bash --rcfile /opt/ctf/rc -i
+    code=$?
+    if (( SECONDS - start >= 3 )); then
+      log "${parts[0]} closed after $(( SECONDS - start ))s (code $code)"
+      return 0
+    fi
+    # died at once: broken here, remember it and try the next candidate
+    log "${parts[0]} died after $(( SECONDS - start ))s (code $code), next candidate"
+    pick=$(( i + 1 ))
+  done
+  return 1
 }
 
 if [ "$(id -un)" = guest ] && [ ! -e ~/.ctf_unlocked ]; then
@@ -129,10 +159,8 @@ if [ "$(id -un)" = guest ] && [ ! -e ~/.ctf_unlocked ]; then
     command -v "$wm" >/dev/null && { "$wm" & wm_pid=$!; break; }
   done
   while [ ! -e ~/.ctf_unlocked ]; do
-    start=$SECONDS
-    term
-    # terminal died at once: it is broken, so do not trap the user on a black screen
-    (( SECONDS - start < 3 )) && break
+    # do not trap the user on a black screen if no terminal works
+    term || { log "no usable terminal, falling through to desktop"; break; }
   done
   [ -n "$wm_pid" ] && kill "$wm_pid" 2>/dev/null && wait "$wm_pid" 2>/dev/null
 fi
@@ -158,11 +186,18 @@ Name=TechLab CTF
 Exec=/opt/ctf/session.sh
 D
 chmod 644 /usr/share/xsessions/ctf.desktop
-# make it guest's default session at the login screen
+# make it guest's default session at the login screen.
+# accounts-daemon rewrites these files from its memory cache, so it must be
+# stopped while we edit, then started so it loads the new value from disk.
+systemctl stop accounts-daemon 2>/dev/null || true
+mkdir -p /var/lib/AccountsService/users
 printf '[User]\nXSession=ctf\nSystemAccount=false\n' > "/var/lib/AccountsService/users/$GUEST"
-systemctl try-restart accounts-daemon 2>/dev/null || true
+# lightdm fallback: some greeters read the per-user default from ~/.dmrc
+printf '[Desktop]\nSession=ctf\n' > "/home/$GUEST/.dmrc"
+chown "$GUEST:$GUEST" "/home/$GUEST/.dmrc"; chmod 644 "/home/$GUEST/.dmrc"
+systemctl start accounts-daemon 2>/dev/null || systemctl try-restart accounts-daemon 2>/dev/null || true
 
 # re-running resets the game; also drop the autostart files of older installs
-rm -f "/home/$GUEST/.ctf_unlocked" "/home/$GUEST/.config/autostart/ctf.desktop" /opt/ctf/launch.sh
+rm -f "/home/$GUEST/.ctf_unlocked" "/home/$GUEST/.config/autostart/ctf.desktop" /opt/ctf/launch.sh /tmp/ctf-session.log
 chown "$GUEST:$GUEST" "/home/$GUEST/.bash_profile"
 echo "installed. post-it: $GUEST / $PASS"
