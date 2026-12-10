@@ -17,7 +17,7 @@ if [ "${1:-}" = "--remove" ]; then
   rm -f /usr/share/xsessions/ctf.desktop "/var/lib/AccountsService/users/$GUEST"
   userdel -r "$GUEST" 2>/dev/null || true
   userdel -r "$WARDEN" 2>/dev/null || true
-  rm -rf /opt/ctf
+  rm -rf /opt/ctf /var/lib/ctf
   echo "removed"; exit 0
 fi
 
@@ -51,12 +51,22 @@ chown "$GUEST:$GUEST" "/home/$GUEST/note.txt"
 # flag 2: warden-only file, reached via sudo find
 echo "$F2" > "/home/$WARDEN/flag2.txt"
 echo "warden cmd history is in .bash_history. sloppy." >> "/home/$WARDEN/flag2.txt"
-# flag 3: in warden's bash history
-printf 'ls\ncd /opt/ctf\necho %s > /home/%s/.vault\nexit\n' "$F3" "$WARDEN" > "/home/$WARDEN/.bash_history"
-echo "$F3" > "/home/$WARDEN/.vault"
+# flag 3: history only reveals the vault path. The value lives outside
+# warden's home, so one `find /home/warden -exec cat {} +` cannot dump both
+# flags in one shot. History is 400: the spawned warden shell would otherwise
+# overwrite ~/.bash_history on exit and brick the level for later players.
+printf 'ls\ncd /opt/ctf\necho $CTF3 > /var/lib/ctf/.vault\nexit\n' > "/home/$WARDEN/.bash_history"
+rm -f "/home/$WARDEN/.vault"
 chmod 700 "/home/$WARDEN"
-chmod 600 "/home/$WARDEN"/{flag2.txt,.bash_history,.vault}
+chmod 400 "/home/$WARDEN/.bash_history"
+chmod 600 "/home/$WARDEN/flag2.txt"
 chown -R "$WARDEN:$WARDEN" "/home/$WARDEN"
+mkdir -p /var/lib/ctf
+echo "$F3" > /var/lib/ctf/.vault
+chown root:root /var/lib/ctf
+chmod 755 /var/lib/ctf
+chown "$WARDEN:$WARDEN" /var/lib/ctf/.vault
+chmod 600 /var/lib/ctf/.vault
 
 # deliberate misconfig: guest may run find AS WARDEN (not root)
 echo "$GUEST ALL=($WARDEN) NOPASSWD: /usr/bin/find" > /etc/sudoers.d/ctf

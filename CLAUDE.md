@@ -27,7 +27,7 @@ The intro has two triggers: on desktop login, guest's default X session runs `se
 
 Desktop unlock: `flag` creates `~guest/.ctf_unlocked` on the last flag, the `PROMPT_COMMAND` in `rc` closes the shell, and `session.sh` starts the real desktop. Re-running `setup.sh` deletes the marker.
 
-Game chain: flag 1 is a dotfile in guest's home; flag 2 needs `sudo -u warden find ... -exec`; flag 3 is found as `warden` via its `.bash_history`.
+Game chain: flag 1 is a dotfile in guest's home; flag 2 needs `sudo -u warden find ... -exec`; flag 3 lives in `/var/lib/ctf/.vault` (outside warden's home, warden-only), and as `warden` its path is revealed via `~/.bash_history` (400, so the spawned shell cannot clobber it).
 
 ## Keep in sync
 

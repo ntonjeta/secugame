@@ -26,6 +26,7 @@ desk with a fake "guest" login. Whoever types it in starts the game.
 - `/opt/ctf/` with `intro.sh`, `banner.txt`, `README` (hints), `session.sh`, `rc`, `.hashes`
 - `/usr/local/bin/flag` (flag checker)
 - `/etc/sudoers.d/ctf` (the deliberate misconfig)
+- `/var/lib/ctf/.vault` (flag 3, readable only by `warden`, outside his home so a home dump cannot grab flag 2 and 3 in one shot)
 - `/usr/share/xsessions/ctf.desktop` (locked session: terminal only, then desktop)
 - `/var/lib/AccountsService/users/guest` (makes that session guest's default)
 - `~guest/.bash_profile` (starts the intro on tty / ssh login)
@@ -60,7 +61,7 @@ To change the post-it password, edit `PASS` at the top of `setup.sh` and re-run.
 |---|------|-----|
 | 1 | `FLAG{dotfiles_hide_things}` | `ls -a`, then `cat .not_here` |
 | 2 | `FLAG{sudo_find_is_a_shell}` | `sudo -l` shows `find` runnable as `warden`. First `cd /tmp` (the spawned bash inherits the working directory; warden cannot enter `/home/guest`). Then `sudo -u warden find /home/warden -exec /bin/bash \; -quit` (`-quit` = exactly one shell, not one per file). Inside: `cat /home/warden/flag2.txt` |
-| 3 | `FLAG{history_never_forgets}` | As `warden`: `cat ~/.bash_history` points at `.vault`, then `cat ~/.vault` |
+| 3 | `FLAG{history_never_forgets}` | As `warden`: `cat ~/.bash_history` reveals only the path `/var/lib/ctf/.vault`, then `cat /var/lib/ctf/.vault` |
 
 Submit with `flag FLAG{...}`. Flags are stored only as SHA-256 hashes in
 `/opt/ctf/.hashes`, so they can't be grepped out of the checker.
