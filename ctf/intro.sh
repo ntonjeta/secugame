@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ~7s ASCII intro: matrix rain (4s) -> banner reveal (1.5s) -> game summary (1.5s).
+# ~12s ASCII intro: matrix rain (4s) -> big title (4.5s) -> banner reveal (1.5s) -> cow explains the game (3 pages).
 # Any key skips. Pure bash + tput.
 BANNER="${1:-/opt/ctf/banner.txt}"
 cols=$(tput cols 2>/dev/null || echo 80); rows=$(tput lines 2>/dev/null || echo 24)
@@ -22,7 +22,68 @@ for ((f=0; f<80; f++)); do
 done
 tput sgr0; clear
 
-# --- 2. banner reveal: line by line, ~1.5s ---
+# --- 2. full-screen title: 3 slides x 1.5s ---
+declare -A F=(
+[A]=".###. #...# ##### #...# #...#"  [C]=".#### #.... #.... #.... .####"
+[D]="####. #...# #...# #...# ####."  [E]="##### #.... ####. #.... #####"
+[G]=".#### #.... #..## #...# .####"  [H]="#...# #...# ##### #...# #...#"
+[I]="##### ..#.. ..#.. ..#.. #####"  [K]="#...# #..#. ###.. #..#. #...#"
+[L]="#.... #.... #.... #.... #####"  [M]="#...# ##.## #.#.# #...# #...#"
+[N]="#...# ##..# #.#.# #..## #...#"  [O]=".###. #...# #...# #...# .###."
+[R]="####. #...# ####. #..#. #...#"  [S]=".#### #.... .###. ....# ####."
+[T]="##### ..#.. ..#.. ..#.. ..#.."  [U]="#...# #...# #...# #...# .###."
+[V]="#...# #...# #...# .#.#. ..#.."  [W]="#...# #...# #.#.# ##.## #...#"
+[Y]="#...# .#.#. ..#.. ..#.. ..#.."
+)
+F[" "]="..... ..... ..... ..... ....."
+F["'"]="..#.. ..#.. ..... ..... ....."
+F[","]="..... ..... ..... ..#.. .#..."
+F["."]="..... ..... ..... ..... ..#.."
+
+# slide COLOR LINE... : draw lines as big block letters, scaled to fill the terminal
+slide() {
+  local color=$1; shift
+  local w=0 h=$(( $#*6-1 )) sx sy W H t i j k n row out px g
+  for t; do (( ${#t}*6-1 > w )) && w=$(( ${#t}*6-1 )); done
+  W=$(tput cols 2>/dev/null || echo 80); H=$(tput lines 2>/dev/null || echo 24)
+  sx=$((W/w)); sy=$((H/h))
+  clear
+  if (( sx<1 || sy<1 )); then      # terminal too small: plain centered text
+    n=$(( (H-$#)/2 + 1 )); (( n<1 )) && n=1
+    for t; do
+      j=$(( (W-${#t})/2 + 1 )); (( j<1 )) && j=1
+      printf '\e[%d;%dH\e[%sm%s' $((n++)) "$j" "$color" "$t"
+    done
+  else
+    (( sx > sy*2 )) && sx=$((sy*2))  # keep letters from getting too wide
+    (( sy > sx*2 )) && sy=$((sx*2))  # ...or too tall
+    n=$(( (H-h*sy)/2 + 1 ))
+    for t; do
+      for ((row=0; row<5; row++)); do
+        out=
+        for ((i=0; i<${#t}; i++)); do
+          read -ra g <<< "${F[${t:i:1}]}"
+          for ((j=0; j<5; j++)); do
+            px=' '; [ "${g[row]:j:1}" = '#' ] && px='█'
+            for ((k=0; k<sx; k++)); do out+=$px; done
+          done
+          (( i < ${#t}-1 )) && for ((k=0; k<sx; k++)); do out+=' '; done
+        done
+        for ((k=0; k<sy; k++)); do
+          printf '\e[%d;%dH\e[%sm%s' $((n++)) $(( (W-${#out})/2 + 1 )) "$color" "$out"
+        done
+      done
+      n=$((n+sy))                   # gap between lines
+    done
+  fi
+  tick 1.5
+}
+slide '1;32' "HACKANGELO" "SECURITY" "ADVICE"
+slide '1;37' "YOU'RE IN" "OUR DOMAIN" "NOW."
+slide '1;31' "DON'T USE" "MANUAL"
+tput sgr0; clear
+
+# --- 3. banner reveal: line by line, ~1.5s ---
 mapfile -t L < "$BANNER"
 top=$(( (rows-${#L[@]})/2 )); [ $top -lt 0 ] && top=0
 step=$(awk "BEGIN{printf \"%.3f\", 1.5/(${#L[@]}+1)}")
@@ -31,19 +92,73 @@ for i in "${!L[@]}"; do
   tick "$step"
 done
 
-# --- 3. game summary, typed line by line, ~1.5s ---
-sum=(
-"MISSION  Find 3 hidden flags on this machine."
-"RULES    You start as 'guest'. Reach 'warden' to get further."
-"TOOLS    ls -a | cat | sudo -l | gtfobins.github.io"
-"SUBMIT   flag FLAG{...}"
-"HINTS    cat /opt/ctf/README"
-"GOOD LUCK. (press any key)"
-)
-r=$((top+${#L[@]}+1)); step=$(awk "BEGIN{printf \"%.3f\", 1.5/${#sum[@]}}")
-for i in "${!sum[@]}"; do
-  printf '\e[%d;3H\e[1;33m%s\e[0m' $((r+i)) "${sum[i]}"
-  tick "$step"
-done
-tput cnorm
-read -rsn1   # hold summary until a key is pressed
+# --- 4. a cow explains the game: 3 pages, any key turns the page ---
+# say: print stdin in a cowsay-style speech bubble (no cowsay package needed)
+say() {
+  local L w=0 l bar
+  mapfile -t L
+  for l in "${L[@]}"; do (( ${#l} > w )) && w=${#l}; done
+  printf -v bar '%*s' $((w+2)) ''
+  clear
+  printf '\e[1;33m %s\n' "${bar// /_}"
+  for l in "${L[@]}"; do printf '| %-*s |\n' "$w" "$l"; done
+  printf ' %s\n' "${bar// /-}"
+  cat <<'COW'
+        \   ^__^
+         \  (oo)\_______
+            (__)\       )\/\
+                ||----w |
+                ||     ||
+COW
+  printf '\e[0m'
+  # stdin is the page text here, so keys must be read from the terminal
+  while read -rsn1 -t 0.01; do :; done < /dev/tty   # drop buffered keys
+  read -rsn1 < /dev/tty
+}
+
+say <<'P1'
+Moo. Welcome, intruder.
+
+You found a post-it with a password, and now you are
+logged in as 'guest', a user with almost no power.
+
+Somewhere on this machine 3 secret flags are hidden.
+A flag is a piece of text that looks like this:
+
+        FLAG{some_words_here}
+
+Your mission: find all three of them.
+
+                              [1/3] press any key
+P1
+
+say <<'P2'
+How the game works.
+
+There are 3 levels, one flag each.
+Each flag is harder to get than the one before.
+
+You start as 'guest'. There is also another user
+on this machine, called 'warden'. To go all the way,
+you will need to find a way into warden's world.
+
+Everything you need is already on this PC.
+How to get it is up to you.
+
+                              [2/3] press any key
+P2
+
+say <<'P3'
+Found one? Check it with:   flag FLAG{...}
+
+Useful commands:   ls -a    cat    sudo -l
+Stuck?             cat /opt/ctf/README
+How to abuse a command:   gtfobins.github.io
+
+One rule: this is a shared lab PC. Have fun, but
+do not delete or break anything.
+
+GOOD LUCK. The cow is watching you.
+
+                       [3/3] press any key to start
+P3
