@@ -25,7 +25,7 @@ sudo ./setup.sh --remove     # delete users, files, sudoers rule
 
 The intro has two triggers: on desktop login, guest's default X session runs `session.sh`, whose fullscreen terminal sources `rc`; on tty/ssh login, `.bash_profile` runs `intro.sh`.
 
-Desktop unlock: `flag` creates `~guest/.ctf_unlocked` on the last flag, the `PROMPT_COMMAND` in `rc` closes the shell, and `session.sh` starts the real desktop. Re-running `setup.sh` deletes the marker.
+Desktop unlock: `flag` creates `~guest/.ctf_unlocked` on the last flag, the `PROMPT_COMMAND` in `rc` closes the shell, and `session.sh` starts the real desktop. Re-running `setup.sh` deletes the marker and wipes both users' shell/editor history files, so a flag typed or viewed in a previous playthrough cannot leak into the next one. Guest's login shells set `HISTFILE=/dev/null` for the same reason (`~guest` is mode 755 and world-readable).
 
 Game chain: flag 1 is a dotfile in guest's home; flag 2 needs `sudo -u warden find ... -exec`; flag 3 lives in `/var/lib/ctf/.vault` (outside warden's home, warden-only), and as `warden` its path is revealed via `~/.bash_history` (400, so the spawned shell cannot clobber it).
 

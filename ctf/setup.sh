@@ -42,6 +42,12 @@ F1='FLAG{dotfiles_hide_things}'
 F2='FLAG{sudo_find_is_a_shell}'
 F3='FLAG{history_never_forgets}'
 
+# reset: forget previous players. Warden's .bash_history below is the planted
+# breadcrumb, so wipe the real history files first, then plant.
+for h in "$GUEST" "$WARDEN"; do
+  rm -f "/home/$h"/{.bash_history,.lesshst,.viminfo,.python_history,.nano_history,.history}
+done
+
 # flag 1: hidden file in guest home
 echo "$F1" > "/home/$GUEST/.not_here"
 chown "$GUEST:$GUEST" "/home/$GUEST/.not_here"; chmod 600 "/home/$GUEST/.not_here"
@@ -101,10 +107,14 @@ install -m 755 "$DIR/intro.sh" /opt/ctf/intro.sh
 cat > "/home/$GUEST/.bash_profile" <<'P'
 [ -t 1 ] && /opt/ctf/intro.sh
 [ -f ~/.bashrc ] && . ~/.bashrc
+# guest's home is 755 (warden traversal): never let typed flags persist in history
+export HISTFILE=/dev/null
 P
 # desktop login: guest gets a locked session (terminal only) until the last flag
 cat > /opt/ctf/rc <<'RC'
 [ -f ~/.bashrc ] && . ~/.bashrc
+# guest's home is 755 (warden traversal): never let typed flags persist in history
+export HISTFILE=/dev/null
 /opt/ctf/intro.sh
 # once unlocked, close this shell so session.sh can start the desktop
 PROMPT_COMMAND='[ -e ~/.ctf_unlocked ] && { echo "unlocking desktop..."; sleep 5; exit; }'
