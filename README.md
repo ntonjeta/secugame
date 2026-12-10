@@ -8,7 +8,7 @@ desk with a fake "guest" login. Whoever types it in starts the game.
 1. Someone finds the post-it: `guest` / `letmein2024`.
 2. They log in. A fullscreen terminal opens and plays a ~7s ASCII intro:
    matrix rain, then the banner, then a short game summary.
-3. Any key skips the animation; the summary waits for a key press.
+3. The animation can't be skipped (keys and Ctrl-C are ignored); each summary page waits for a key press.
 4. They land in a shell as `guest`, with no panel or menu, and hunt for 3 flags.
 5. Submitting the last flag as `guest` unlocks the prize: the real desktop starts.
 

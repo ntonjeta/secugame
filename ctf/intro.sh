@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # ~12s ASCII intro: matrix rain (4s) -> big title (4.5s) -> banner reveal (1.5s) -> cow explains the game (3 pages).
-# Any key skips. Pure bash + tput.
+# Cannot be skipped or interrupted. Pure bash + tput.
 BANNER="${1:-/opt/ctf/banner.txt}"
 cols=$(tput cols 2>/dev/null || echo 80); rows=$(tput lines 2>/dev/null || echo 24)
 [ "$cols" -gt 200 ] && cols=200
-trap 'tput cnorm; tput sgr0; clear' EXIT
+trap 'stty echo 2>/dev/null; tput cnorm; tput sgr0; clear' EXIT
+trap '' INT QUIT TSTP                    # no Ctrl-C / Ctrl-\ / Ctrl-Z
+stty -echo 2>/dev/null                   # keypresses don't mess up the screen
 tput civis; clear
-tick() { read -rsn1 -t "$1" && exit 0; }   # sleep that a keypress interrupts
+tick() { sleep "$1"; }
 
 # --- 1. rain: 80 frames x 0.05s ---
 chars='01abcdef#$%&*+<>/\|ﾊﾐﾋｰｳｼﾅﾓﾆｻ'
@@ -128,6 +130,8 @@ A flag is a piece of text that looks like this:
         FLAG{some_words_here}
 
 Your mission: find all three of them.
+Succeed, and you are granted the use of our PC:
+the full desktop unlocks for you.
 
                               [1/3] press any key
 P1
